@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced 3D Electrolysis of Water & Hydrogen Fuel Cell Engine - STEM Fest Prototype</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(to bottom, #0a0a0a, #001122);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            color: #ffffff;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px; /* Reduced padding */
+            border-radius: 8px; /* Smaller radius */
+            max-width: 300px; /* Reduced max-width */
+            z-index: 100;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+            border: 1px solid #4CAF50;
+        }
+        #info h2 {
+            margin: 0 0 10px 0;
+            color: #4CAF50;
+            text-align: center;
+            font-size: 18px; /* Smaller font */
+        }
+        #info p {
+            margin: 5px 0; /* Reduced margin */
+            font-size: 12px; /* Smaller font */
+            line-height: 1.3;
+        }
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px; /* Reduced padding */
+            border-radius: 8px; /* Smaller radius */
+            z-index: 100;
+            border: 1px solid #ff5722;
+        }
+        button {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 6px 12px; /* Smaller padding */
+            margin: 3px; /* Reduced margin */
+            border-radius: 4px; /* Smaller radius */
+            cursor: pointer;
+            font-size: 12px; /* Smaller font */
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+        }
+        #viewToggle {
+            background: linear-gradient(45deg, #ff5722, #e64a19);
+        }
+        #viewToggle:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(255, 87, 34, 0.4);
+        }
+        #particleToggle {
+            background: linear-gradient(45deg, #2196F3, #1976D2);
+        }
+        #particleToggle:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(33, 150, 243, 0.4);
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/TextGeometry.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FontLoader.js"></script>
+</head>
+<body>
+    <div id="container"></div>
+    <div id="info">
+        <h2>Advanced Electrolysis & H₂ Fuel Cell Prototype</h2>
+        <p><em>Integrated 3D Simulation: Observe ion/electron flows, bubble formation, and fuel cell internals. Use controls to interact and explore.</em></p>
+        <p>• Green: Cathode (H⁺ Reduction to H₂)</p>
+        <p>• Red: Anode (H₂O Oxidation to O₂)</p>
+        <p>• Blue: Fuel Cell Stack (H₂ + O₂ → H₂O)</p>
+    </div>
+    <div id="controls">
+        <button onclick="toggleAnimation()">Toggle Full Animation</button>
+        <button onclick="resetView()">Reset Camera</button>
+        <button id="viewToggle" onclick="toggleEngineView()">Engine Cutaway View</button>
+        <button id="particleToggle" onclick="toggleParticles()">Toggle Particle Flows</button>
+    </div>
+
+    <script>
+        // Global variables for enhanced scene management
+        let scene, camera, renderer, controls;
+        let hydrogenBubbles = [];
+        let oxygenBubbles = [];
+        let electronParticles = [];
+        let protonParticles = [];
+        let engineParts = [];
+        let reactionLabels = []; // For integrated reaction texts
+        let animationId;
+        let isAnimating = true;
+        let cutawayMode = false;
+        let showParticles = true;
+        let clock = new THREE.Clock(); // For time-based animations
+        const scaleFactor = 1.2; // Reduced scale for moderate size increase
+
+        // Enhanced initialization with detailed logging (for debugging, can remove for prod)
+        function init() {
+            console.log('Initializing Advanced 3D Electrolysis & Fuel Cell Prototype...');
+
+            // Scene setup with fog for depth
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x001122);
+            scene.fog = new THREE.Fog(0x001122, 10 * scaleFactor, 50 * scaleFactor); // Scale fog
+
+            // Camera with enhanced field of view, closer for larger appearance
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 8 * scaleFactor, 20 * scaleFactor); // Scaled position
+
+            // Renderer with enhanced settings
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            // Advanced controls with limits, adjusted for scale
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 5 * scaleFactor;
+            controls.maxDistance = 50 * scaleFactor;
+            controls.maxPolarAngle = Math.PI / 2.2;
+
+            // Comprehensive lighting setup, scaled positions
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            directionalLight.position.set(20 * scaleFactor, 20 * scaleFactor, 10 * scaleFactor);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 4096;
+            directionalLight.shadow.mapSize.height = 4096;
+            directionalLight.shadow.camera.near = 0.5 * scaleFactor;
+            directionalLight.shadow.camera.far = 100 * scaleFactor;
+            scene.add(directionalLight);
+
+            // Point lights for each section, scaled
+            const cathodeLight = new THREE.PointLight(0x4CAF50, 1.5, 30 * scaleFactor);
+            cathodeLight.position.set(-6 * scaleFactor, 3 * scaleFactor, 0);
+            cathodeLight.decay = 2;
+            scene.add(cathodeLight);
+
+            const anodeLight = new THREE.PointLight(0xff5722, 1.5, 30 * scaleFactor);
+            anodeLight.position.set(-6 * scaleFactor, 3 * scaleFactor, 6 * scaleFactor);
+            anodeLight.decay = 2;
+            scene.add(anodeLight);
+
+            const engineLight = new THREE.PointLight(0x2196F3, 1.5, 40 * scaleFactor);
+            engineLight.position.set(10 * scaleFactor, 5 * scaleFactor, 3 * scaleFactor);
+            engineLight.decay = 2;
+            scene.add(engineLight);
+
+            // Hemisphere light for subtle fill
+            const hemiLight = new THREE.HemisphereLight(0x4CAF50, 0x001122, 0.3);
+            scene.add(hemiLight);
+
+            // Build detailed setups
+            createDetailedElectrolysisSetup();
+            createDetailedHydrogenEngine();
+
+            // Generate particles if enabled
+            if (showParticles) {
+                generateParticleFlows();
+            }
+
+            console.log('Initialization complete. Starting render loop.');
+            animate();
+        }
+
+        // Detailed electrolysis setup with integrated reactions, scaled geometries
+        function createDetailedElectrolysisSetup() {
+            // Advanced materials with textures and properties
+            const waterMaterial = new THREE.MeshPhysicalMaterial({ 
+                color: 0x006994, 
+                transparent: true, 
+                opacity: 0.4, 
+                roughness: 0.1, 
+                metalness: 0.0,
+                transmission: 0.9 // Realistic water refraction
+            });
+            const glassMaterial = new THREE.MeshPhysicalMaterial({ 
+                color: 0xadd8e6, 
+                transparent: true, 
+                opacity: 0.15, 
+                roughness: 0.05, 
+                metalness: 0.8,
+                transmission: 1.0 // Glass-like
+            });
+            const electrodeMaterialCathode = new THREE.MeshLambertMaterial({ 
+                color: 0x4CAF50, 
+                emissive: 0x0a2f0a, 
+                emissiveIntensity: 0.2 
+            });
+            const electrodeMaterialAnode = new THREE.MeshLambertMaterial({ 
+                color: 0xff5722, 
+                emissive: 0x4a0f0f, 
+                emissiveIntensity: 0.2 
+            });
+            const membraneMaterial = new THREE.MeshLambertMaterial({ 
+                color: 0xcccccc, 
+                transparent: true, 
+                opacity: 0.7,
+                side: THREE.DoubleSide
+            });
+            const bubbleMaterial = new THREE.MeshPhongMaterial({ 
+                color: 0xffffff, 
+                transparent: true, 
+                opacity: 0.9,
+                shininess: 100 // Shiny bubbles
+            });
+
+            // Enhanced left container (Cathode/H2) with thickness, scaled
+            const leftContainerGroup = new THREE.Group();
+            const leftGeometry = new THREE.CylinderGeometry(2.1 * scaleFactor, 2.1 * scaleFactor, 6.2 * scaleFactor, 32, 1, true); // Open-ended, scaled
+            const leftContainer = new THREE.Mesh(leftGeometry, glassMaterial);
+            leftContainer.position.set(-6 * scaleFactor, -1.5 * scaleFactor, 0);
+            leftContainer.castShadow = true;
+            leftContainer.receiveShadow = true;
+            leftContainerGroup.add(leftContainer);
+
+            // Add base for container, scaled
+            const baseGeometry = new THREE.CylinderGeometry(2.1 * scaleFactor, 2.1 * scaleFactor, 0.2 * scaleFactor, 32);
+            const baseMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            const base = new THREE.Mesh(baseGeometry, baseMaterial);
+            base.position.set(-6 * scaleFactor, -4.2 * scaleFactor, 0);
+            base.receiveShadow = true;
+            scene.add(base);
+
+            scene.add(leftContainerGroup);
+
+            // Water with subtle waves (simplified), scaled
+            const leftWaterGeometry = new THREE.CylinderGeometry(2 * scaleFactor, 2 * scaleFactor, 5.8 * scaleFactor, 32);
+            const leftWater = new THREE.Mesh(leftWaterGeometry, waterMaterial);
+            leftWater.position.set(-6 * scaleFactor, -2.9 * scaleFactor, 0);
+            leftWater.receiveShadow = true;
+            scene.add(leftWater);
+
+            // Detailed cathode: Multi-segment electrode, scaled
+            const cathodeSegments = [];
+            const cathodeGeometry = new THREE.CylinderGeometry(0.25 * scaleFactor, 0.25 * scaleFactor, 4 * scaleFactor, 8);
+            for (let i = 0; i < 3; i++) { // Stacked segments
+                const segment = new THREE.Mesh(cathodeGeometry, electrodeMaterialCathode);
+                segment.position.set(-6 * scaleFactor, (-1 + i * 1.5) * scaleFactor, 0);
+                segment.castShadow = true;
+                scene.add(segment);
+                cathodeSegments.push(segment);
+            }
+
+            // Right container (Anode/O2), scaled
+            const rightContainerGroup = new THREE.Group();
+            const rightGeometry = new THREE.CylinderGeometry(2.1 * scaleFactor, 2.1 * scaleFactor, 6.2 * scaleFactor, 32, 1, true);
+            const rightContainer = new THREE.Mesh(rightGeometry, glassMaterial);
+            rightContainer.position.set(-6 * scaleFactor, -1.5 * scaleFactor, 6 * scaleFactor);
+            rightContainer.castShadow = true;
+            rightContainer.receiveShadow = true;
+            rightContainerGroup.add(rightContainer);
+
+            const rightBase = new THREE.Mesh(baseGeometry, baseMaterial);
+            rightBase.position.set(-6 * scaleFactor, -4.2 * scaleFactor, 6 * scaleFactor);
+            rightBase.receiveShadow = true;
+            scene.add(rightBase);
+
+            scene.add(rightContainerGroup);
+
+            const rightWater = new THREE.Mesh(leftWaterGeometry, waterMaterial);
+            rightWater.position.set(-6 * scaleFactor, -2.9 * scaleFactor, 6 * scaleFactor);
+            rightWater.receiveShadow = true;
+            scene.add(rightWater);
+
+            // Detailed anode, scaled
+            const anodeSegments = [];
+            for (let i = 0; i < 3; i++) {
+                const segment = new THREE.Mesh(cathodeGeometry, electrodeMaterialAnode);
+                segment.position.set(-6 * scaleFactor, (-1 + i * 1.5) * scaleFactor, 6 * scaleFactor);
+                segment.castShadow = true;
+                scene.add(segment);
+                anodeSegments.push(segment);
+            }
+
+            // Enhanced membrane with texture simulation (thin box), scaled
+            const membraneGeometry = new THREE.BoxGeometry(0.1 * scaleFactor, 5 * scaleFactor, 6 * scaleFactor);
+            const membrane = new THREE.Mesh(membraneGeometry, membraneMaterial);
+            membrane.position.set(-6 * scaleFactor, -0.5 * scaleFactor, 3 * scaleFactor);
+            membrane.castShadow = false;
+            scene.add(membrane);
+
+            // Power source: Detailed battery-like with voltage indicator, scaled
+            const powerGroup = new THREE.Group();
+            const powerBody = new THREE.Mesh(new THREE.BoxGeometry(1.5 * scaleFactor, 1.5 * scaleFactor, 1.5 * scaleFactor), new THREE.MeshLambertMaterial({ color: 0x000000 }));
+            powerGroup.add(powerBody);
+            const powerTerminals = [];
+            for (let i = 0; i < 2; i++) {
+                const terminal = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * scaleFactor, 0.1 * scaleFactor, 0.5 * scaleFactor, 8), new THREE.MeshLambertMaterial({ color: i === 0 ? 0xff0000 : 0x0000ff }));
+                terminal.position.set((i === 0 ? -0.8 : 0.8) * scaleFactor, 0, 0.8 * scaleFactor);
+                powerGroup.add(terminal);
+                powerTerminals.push(terminal);
+            }
+            powerGroup.position.set(-6 * scaleFactor, 5 * scaleFactor, 3 * scaleFactor);
+            scene.add(powerGroup);
+
+            // Wires with glow effect (using emissive), scaled
+            const wireGeometry = new THREE.CylinderGeometry(0.08 * scaleFactor, 0.08 * scaleFactor, 8 * scaleFactor, 8);
+            const wireMaterial = new THREE.MeshLambertMaterial({ color: 0xffff00, emissive: 0x444400, emissiveIntensity: 0.5 });
+            const wire1 = new THREE.Mesh(wireGeometry, wireMaterial); // To cathode
+            wire1.position.set(-9.5 * scaleFactor, 3 * scaleFactor, 0);
+            wire1.rotation.z = Math.PI / 3;
+            scene.add(wire1);
+
+            const wire2 = new THREE.Mesh(wireGeometry, wireMaterial); // To anode
+            wire2.position.set(-9.5 * scaleFactor, 3 * scaleFactor, 6 * scaleFactor);
+            wire2.rotation.z = -Math.PI / 3;
+            scene.add(wire2);
+
+            // Generate detailed bubbles with varying sizes and speeds, scaled
+            generateDetailedBubbles(-6 * scaleFactor, 0, hydrogenBubbles, bubbleMaterial, 0.04 * scaleFactor, 0.12 * scaleFactor, 0.025 * scaleFactor + Math.random() * 0.02 * scaleFactor); // Faster for H2
+            generateDetailedBubbles(-6 * scaleFactor, 6 * scaleFactor, oxygenBubbles, bubbleMaterial, 0.06 * scaleFactor, 0.18 * scaleFactor, 0.015 * scaleFactor + Math.random() * 0.015 * scaleFactor); // Slower for O2
+
+            // Integrated reaction labels as 3D text (using canvas for fallback, but enhanced), scaled positions
+            createReactionLabel("Cathode:\n4H⁺ + 4e⁻ → 2H₂", -8 * scaleFactor, 1 * scaleFactor, 0, 0x4CAF50);
+            createReactionLabel("Anode:\n2H₂O → O₂ + 4H⁺ + 4e⁻", -8 * scaleFactor, 1 * scaleFactor, 6 * scaleFactor, 0xff5722);
+            createReactionLabel("PEM: H⁺ Flow", -6.5 * scaleFactor, 0, 3 * scaleFactor, 0xcccccc);
+
+            // Basic labels for components, scaled
+            createLabel("H₂ Chamber", -6 * scaleFactor, 6 * scaleFactor, 0, 0x4CAF50);
+            createLabel("O₂ Chamber", -6 * scaleFactor, 6 * scaleFactor, 6 * scaleFactor, 0xff5722);
+            createLabel("DC Power Supply", -6 * scaleFactor, 7 * scaleFactor, 3 * scaleFactor, 0xffff00);
+        }
+
+        // Detailed hydrogen fuel cell engine with more internals, scaled
+        function createDetailedHydrogenEngine() {
+            const engineGroup = new THREE.Group();
+            engineGroup.position.set(8 * scaleFactor, 0, 3 * scaleFactor);
+            scene.add(engineGroup);
+
+            // Materials
+            const metalMaterial = new THREE.MeshPhysicalMaterial({ color: 0x808080, roughness: 0.3, metalness: 0.9 });
+            const transparentMaterial = new THREE.MeshPhysicalMaterial({ color: 0xadd8e6, transparent: true, opacity: 0.3, transmission: 0.8 });
+            const catalystMaterial = new THREE.MeshLambertMaterial({ color: 0xFFD700, emissive: 0x332200, emissiveIntensity: 0.3 });
+            const h2FlowMaterial = new THREE.MeshBasicMaterial({ color: 0x4CAF50, transparent: true, opacity: 0.6 });
+            const o2FlowMaterial = new THREE.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.6 });
+            const waterExhaustMaterial = new THREE.MeshLambertMaterial({ color: 0x006994, transparent: true, opacity: 0.8 });
+
+            // Outer casing: Detailed cylinder with end caps, scaled
+            const casingGeometry = new THREE.CylinderGeometry(3.2 * scaleFactor, 3.2 * scaleFactor, 7 * scaleFactor, 32);
+            const casing = new THREE.Mesh(casingGeometry, metalMaterial);
+            casing.position.set(0, 0, 0);
+            casing.castShadow = true;
+            engineGroup.add(casing);
+            engineParts.push(casing);
+
+            // End caps, scaled
+            const capGeometry = new THREE.CylinderGeometry(3.2 * scaleFactor, 3.2 * scaleFactor, 0.2 * scaleFactor, 32);
+            const cap1 = new THREE.Mesh(capGeometry, metalMaterial);
+            cap1.position.set(0, 3.6 * scaleFactor, 0);
+            engineGroup.add(cap1);
+            engineParts.push(cap1);
+
+            const cap2 = new THREE.Mesh(capGeometry, metalMaterial);
+            cap2.position.set(0, -3.6 * scaleFactor, 0);
+            engineGroup.add(cap2);
+            engineParts.push(cap2);
+
+            // Internal stack: More layers with flow fields, scaled
+            const stackLayers = [];
+            for (let i = 0; i < 8; i++) { // Increased layers for detail
+                const layerGroup = new THREE.Group();
+                // Bipolar plate, scaled
+                const plateGeometry = new THREE.BoxGeometry(5.5 * scaleFactor, 0.15 * scaleFactor, 2.5 * scaleFactor);
+                const plate = new THREE.Mesh(plateGeometry, new THREE.MeshLambertMaterial({ color: 0x666666 }));
+                layerGroup.add(plate);
+                // Catalyst layer, scaled
+                const catalyst = new THREE.Mesh(new THREE.PlaneGeometry(4 * scaleFactor, 2 * scaleFactor), catalystMaterial);
+                catalyst.position.set(0, 0.08 * scaleFactor, 0);
+                catalyst.rotation.x = Math.PI / 2;
+                layerGroup.add(catalyst);
+                // Gas diffusion layer (simplified), scaled
+                const gdl = new THREE.Mesh(new THREE.PlaneGeometry(4.5 * scaleFactor, 2.2 * scaleFactor), new THREE.MeshLambertMaterial({ color: 0x999999, transparent: true, opacity: 0.8 }));
+                gdl.position.set(0, -0.08 * scaleFactor, 0);
+                gdl.rotation.x = Math.PI / 2;
+                layerGroup.add(gdl);
+                layerGroup.position.set(0, (-3 + i * 0.75) * scaleFactor, 0);
+                engineGroup.add(layerGroup);
+                stackLayers.push(layerGroup);
+                engineParts.push(plate);
+                engineParts.push(catalyst);
+            }
+
+            // Central PEM stack membrane (larger), scaled
+            const pemGeometry = new THREE.PlaneGeometry(5 * scaleFactor, 3 * scaleFactor);
+            const pem = new THREE.Mesh(pemGeometry, transparentMaterial);
+            pem.position.set(0, -0.5 * scaleFactor, 0);
+            pem.rotation.x = Math.PI / 2;
+            engineGroup.add(pem);
+            engineParts.push(pem);
+
+            // Detailed inlet pipes with bends, scaled
+            const pipeGeometryStraight = new THREE.CylinderGeometry(0.4 * scaleFactor, 0.4 * scaleFactor, 5 * scaleFactor, 12);
+
+            // H2 inlet, scaled
+            const h2Pipe1 = new THREE.Mesh(pipeGeometryStraight, h2FlowMaterial);
+            h2Pipe1.position.set(-4 * scaleFactor, 2 * scaleFactor, 0);
+            h2Pipe1.rotation.z = Math.PI / 2;
+            engineGroup.add(h2Pipe1);
+            const h2Bend = new THREE.Mesh(new THREE.CylinderGeometry(0.4 * scaleFactor, 0.4 * scaleFactor, 1 * scaleFactor, 12), h2FlowMaterial);
+            h2Bend.position.set(-4 * scaleFactor, 2 * scaleFactor, -2 * scaleFactor);
+            h2Bend.rotation.z = 0;
+            engineGroup.add(h2Bend);
+            engineParts.push(h2Pipe1);
+
+            // O2 inlet (air from side), scaled
+            const o2Pipe1 = new THREE.Mesh(pipeGeometryStraight, o2FlowMaterial);
+            o2Pipe1.position.set(4 * scaleFactor, 2 * scaleFactor, 0);
+            o2Pipe1.rotation.z = -Math.PI / 2;
+            engineGroup.add(o2Pipe1);
+            const o2Bend = new THREE.Mesh(new THREE.CylinderGeometry(0.4 * scaleFactor, 0.4 * scaleFactor, 1 * scaleFactor, 12), o2FlowMaterial);
+            o2Bend.position.set(4 * scaleFactor, 2 * scaleFactor, 2 * scaleFactor);
+            o2Bend.rotation.z = 0;
+            engineGroup.add(o2Bend);
+            engineParts.push(o2Pipe1);
+
+            // Exhaust manifold for water vapor, scaled
+            const exhaustGeometry = new THREE.ConeGeometry(0.8 * scaleFactor, 3 * scaleFactor, 16);
+            const exhaust = new THREE.Mesh(exhaustGeometry, waterExhaustMaterial);
+            exhaust.position.set(0, -5.5 * scaleFactor, 0);
+            exhaust.rotation.x = Math.PI; // Point outward
+            engineGroup.add(exhaust);
+            engineParts.push(exhaust);
+
+            // Vehicle-like base with wheels and axles, scaled
+            const baseGeometry = new THREE.BoxGeometry(8 * scaleFactor, 0.5 * scaleFactor, 4 * scaleFactor);
+            const base = new THREE.Mesh(baseGeometry, new THREE.MeshLambertMaterial({ color: 0x222222 }));
+            base.position.set(0, -6.5 * scaleFactor, 0);
+            base.receiveShadow = true;
+            engineGroup.add(base);
+
+            const wheelGeometry = new THREE.CylinderGeometry(1.2 * scaleFactor, 1.2 * scaleFactor, 0.6 * scaleFactor, 16);
+            const wheelMaterial = new THREE.MeshLambertMaterial({ color: 0x111111 });
+            const axleMaterial = new THREE.MeshLambertMaterial({ color: 0x444444 });
+            for (let i = 0; i < 4; i++) {
+                const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+                const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * scaleFactor, 0.1 * scaleFactor, 4 * scaleFactor, 8), axleMaterial);
+                axle.position.set(
+                    ((i % 2 === 0 ? -3 : 3) * scaleFactor),
+                    -6.5 * scaleFactor,
+                    ((i < 2 ? -1.5 : 1.5) * scaleFactor)
+                );
+                axle.rotation.z = Math.PI / 2;
+                wheel.position.copy(axle.position);
+                wheel.rotation.z = Math.PI / 2;
+                engineGroup.add(axle);
+                engineGroup.add(wheel);
+            }
+
+            // Integrated fuel cell reaction label, scaled
+            createReactionLabel("Fuel Cell:\nH₂ + ½O₂ → H₂O", 8 * scaleFactor, 6 * scaleFactor, 3 * scaleFactor, 0x2196F3);
+
+            // Component labels, scaled
+            createLabel("PEMFC Stack", 0, 7 * scaleFactor, 0, 0x2196F3);
+            createLabel("Catalyst Layers", 0, 0, 3 * scaleFactor, 0xFFD700);
+            createLabel("H₂ Inlet", -4 * scaleFactor, 3 * scaleFactor, -2 * scaleFactor, 0x4CAF50);
+            createLabel("Air (O₂) Inlet", 4 * scaleFactor, 3 * scaleFactor, 2 * scaleFactor, 0xff5722);
+            createLabel("Water Vapor Exhaust", 0, -7 * scaleFactor, 0, 0x006994);
+        }
+
+        // Enhanced bubble generation with physics-like behavior, scaled
+        function generateDetailedBubbles(xPos, zPos, bubbleArray, material, minRadius, maxRadius, baseVelocity) {
+            for (let i = 0; i < 30; i++) { // More bubbles for detail
+                const radius = Math.random() * (maxRadius - minRadius) + minRadius;
+                const bubbleGeometry = new THREE.SphereGeometry(radius, 12, 8);
+                const bubble = new THREE.Mesh(bubbleGeometry, material);
+                bubble.position.set(
+                    xPos + (Math.random() - 0.5) * 3.5 * scaleFactor,
+                    -4.5 * scaleFactor + Math.random() * 3 * scaleFactor,
+                    zPos + (Math.random() - 0.5) * 3.5 * scaleFactor
+                );
+                bubble.userData = { 
+                    velocity: baseVelocity,
+                    sway: Math.random() * 0.02 * scaleFactor,
+                    phase: Math.random() * Math.PI * 2 // For sinusoidal sway
+                };
+                bubble.castShadow = true;
+                scene.add(bubble);
+                bubbleArray.push(bubble);
+            }
+        }
+
+        // Particle flow generation for electrons and protons, scaled
+        function generateParticleFlows() {
+            // Electron particles from anode to cathode (top wire), scaled
+            for (let i = 0; i < 50; i++) {
+                const electronGeometry = new THREE.SphereGeometry(0.03 * scaleFactor, 6, 4);
+                const electronMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff }); // Cyan for electrons
+                const electron = new THREE.Mesh(electronGeometry, electronMaterial);
+                electron.position.set(
+                    -9 * scaleFactor + Math.random() * 1 * scaleFactor, // Along wire1
+                    3 * scaleFactor + Math.random() * 1 * scaleFactor,
+                    0 + Math.random() * 0.5 * scaleFactor
+                );
+                electron.userData = {
+                    velocity: 0.05 * scaleFactor,
+                    path: 'wire1' // To animate along path
+                };
+                scene.add(electron);
+                electronParticles.push(electron);
+            }
+
+            // Proton particles through membrane, scaled
+            for (let i = 0; i < 40; i++) {
+                const protonGeometry = new THREE.SphereGeometry(0.04 * scaleFactor, 6, 4);
+                const protonMaterial = new THREE.MeshBasicMaterial({ color: 0xff00ff }); // Magenta for protons
+                const proton = new THREE.Mesh(protonGeometry, protonMaterial);
+                proton.position.set(
+                    -6.1 * scaleFactor + (Math.random() - 0.5) * 0.05 * scaleFactor, // Near anode
+                    Math.random() * 4 * scaleFactor - 2 * scaleFactor,
+                    6 * scaleFactor + (Math.random() - 0.5) * 3 * scaleFactor
+                );
+                proton.userData = {
+                    velocity: 0.01 * scaleFactor,
+                    direction: new THREE.Vector3(-0.02 * scaleFactor, 0, -1 * scaleFactor) // Towards membrane
+                };
+                scene.add(proton);
+                protonParticles.push(proton);
+            }
+        }
+
+        // Create multi-line reaction labels integrated into scene (smaller size, no box), scaled canvas
+        function createReactionLabel(text, x, y, z, color) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 250; // Further reduced for smaller labels
+            canvas.height = 80; // Further reduced
+            context.font = `Bold 12px Arial`; // Smaller font
+            // No background box - transparent
+            context.fillStyle = 'white';
+            context.strokeStyle = 'black';
+            context.lineWidth = 1.2; // Thinner stroke
+            const lines = text.split('\n');
+            lines.forEach((line, index) => {
+                context.strokeText(line, 12, 16 + index * 15); // Tighter spacing
+                context.fillText(line, 12, 16 + index * 15);
+            });
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ 
+                map: texture, 
+                color: color,
+                transparent: true
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.scale.set(2 * scaleFactor, 1 * scaleFactor, 1); // Smaller scale
+            sprite.position.set(x, y, z);
+            sprite.lookAt(camera.position); // Billboard to face camera
+            scene.add(sprite);
+            reactionLabels.push(sprite);
+        }
+
+        // Simplified label creation (single line, no box), scaled
+        function createLabel(text, x, y, z, color) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 200; // Reduced
+            canvas.height = 100; // Reduced
+            context.font = `Bold 24px Arial`; // Smaller
+            // No background box - transparent
+            context.fillStyle = 'white';
+            context.strokeStyle = 'black';
+            context.lineWidth = 2; // Thinner
+            context.strokeText(text, 20, 40);
+            context.fillText(text, 20, 40);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ map: texture, color: color, transparent: true });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.scale.set(2.5 * scaleFactor, 1.2 * scaleFactor, 1); // Adjusted scale
+            sprite.position.set(x, y, z);
+            scene.add(sprite);
+        }
+
+        // Enhanced animation for bubbles with sway, adjusted velocities
+        function animateBubbles(delta) {
+            hydrogenBubbles.forEach(bubble => {
+                bubble.position.y += bubble.userData.velocity * delta * 60; // Frame-rate independent
+                bubble.position.x += Math.sin(clock.getElapsedTime() + bubble.userData.phase) * bubble.userData.sway;
+                if (bubble.position.y > 4 * scaleFactor) {
+                    bubble.position.y = -4.5 * scaleFactor;
+                    bubble.position.x = -6 * scaleFactor + (Math.random() - 0.5) * 3.5 * scaleFactor;
+                    bubble.position.z = 0 + (Math.random() - 0.5) * 3.5 * scaleFactor;
+                    bubble.userData.phase = Math.random() * Math.PI * 2;
+                }
+                bubble.rotation.y += 0.02 * delta * 60;
+                bubble.material.opacity = 0.9 + 0.1 * Math.sin(clock.getElapsedTime() * 3 + bubble.userData.phase); // Pulsing
+            });
+
+            oxygenBubbles.forEach(bubble => {
+                bubble.position.y += (bubble.userData.velocity * 0.6) * delta * 60;
+                bubble.position.x += Math.sin(clock.getElapsedTime() + bubble.userData.phase) * (bubble.userData.sway * 0.7);
+                if (bubble.position.y > 4 * scaleFactor) {
+                    bubble.position.y = -4.5 * scaleFactor;
+                    bubble.position.x = -6 * scaleFactor + (Math.random() - 0.5) * 3.5 * scaleFactor;
+                    bubble.position.z = 6 * scaleFactor + (Math.random() - 0.5) * 3.5 * scaleFactor;
+                    bubble.userData.phase = Math.random() * Math.PI * 2;
+                }
+                bubble.rotation.y += 0.015 * delta * 60;
+                bubble.material.opacity = 0.9 + 0.1 * Math.sin(clock.getElapsedTime() * 2 + bubble.userData.phase);
+            });
+        }
+
+        // Animate particles, scaled
+        function animateParticles(delta) {
+            if (!showParticles) return;
+
+            // Electrons along wires, scaled
+            electronParticles.forEach((particle, index) => {
+                if (particle.userData.path === 'wire1') {
+                    particle.position.x += particle.userData.velocity * delta * 60;
+                    if (particle.position.x > -5.5 * scaleFactor) {
+                        particle.position.x = -9 * scaleFactor;
+                        particle.position.y = 3 * scaleFactor + Math.random() * 1 * scaleFactor;
+                        particle.position.z = 0 + Math.random() * 0.5 * scaleFactor;
+                    }
+                }
+                // Add glow trail effect (simplified by scaling)
+                particle.scale.setScalar(1 + 0.5 * Math.sin(clock.getElapsedTime() * 10 + index));
+            });
+
+            // Protons migrating, scaled
+            protonParticles.forEach((particle, index) => {
+                particle.position.add(particle.userData.direction.clone().multiplyScalar(delta * 60));
+                if (particle.position.x < -6.2 * scaleFactor) { // Passed membrane
+                    particle.position.x = -6.1 * scaleFactor;
+                    particle.position.y = Math.random() * 4 * scaleFactor - 2 * scaleFactor;
+                    particle.position.z = 6 * scaleFactor + (Math.random() - 0.5) * 3 * scaleFactor;
+                    particle.userData.direction = new THREE.Vector3(-0.02 * scaleFactor, 0, -1 * scaleFactor);
+                }
+                particle.rotation.y += 0.1 * delta * 60;
+            });
+        }
+
+        // Update billboards to face camera
+        function updateBillboards() {
+            reactionLabels.forEach(label => {
+                label.lookAt(camera.position);
+            });
+        }
+
+        // Enhanced cutaway for engine, adjusted for scale
+        function toggleEngineView() {
+            cutawayMode = !cutawayMode;
+            engineParts.forEach((part, index) => {
+                if (cutawayMode) {
+                    if (part.material) {
+                        part.material.transparent = true;
+                        part.material.opacity = Math.max(0.2, part.material.opacity * 0.5);
+                    }
+                    // Explode effect based on index, scaled
+                    part.position.x += Math.sin(index) * 0.3 * scaleFactor;
+                    part.position.z += Math.cos(index) * 0.2 * scaleFactor;
+                } else {
+                    if (part.material) {
+                        part.material.transparent = part.material.name === 'transparent' ? true : false;
+                        part.material.opacity = part.material.name === 'transparent' ? 0.3 : 1;
+                    }
+                    part.position.x = 0; // Relative to group
+                    part.position.z = 0;
+                }
+            });
+            document.getElementById('viewToggle').textContent = cutawayMode ? 'Solid Engine View' : 'Engine Cutaway View';
+        }
+
+        // Toggle particles
+        function toggleParticles() {
+            showParticles = !showParticles;
+            if (showParticles && electronParticles.length === 0) {
+                generateParticleFlows();
+            } else if (!showParticles) {
+                // Hide by opacity or remove
+                electronParticles.forEach(p => scene.remove(p));
+                protonParticles.forEach(p => scene.remove(p));
+                electronParticles = [];
+                protonParticles = [];
+            }
+            document.getElementById('particleToggle').textContent = showParticles ? 'Hide Particles' : 'Show Particles';
+        }
+
+        // Main animation loop with delta time
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            controls.update();
+
+            if (isAnimating) {
+                animateBubbles(delta);
+                animateParticles(delta);
+
+                // Rotate power terminals and exhaust, scaled
+                scene.traverse(child => {
+                    if (child.geometry && child.geometry.type === 'BoxGeometry' && child.position.y > 4 * scaleFactor) {
+                        child.rotation.y += 0.005 * delta * 60;
+                    }
+                    if (child.geometry && child.geometry.type.includes('Cone')) {
+                        child.rotation.y += 0.003 * delta * 60;
+                    }
+                    // Subtle electrode glow pulse
+                    if (child.material && child.material.emissive) {
+                        child.material.emissiveIntensity = 0.2 + 0.1 * Math.sin(clock.getElapsedTime() * 2);
+                    }
+                });
+            }
+
+            updateBillboards();
+            renderer.render(scene, camera);
+        }
+
+        function toggleAnimation() {
+            isAnimating = !isAnimating;
+            document.getElementById('controls').querySelector('button:nth-child(1)').textContent = isAnimating ? 'Pause Animation' : 'Resume Animation';
+        }
+
+        function resetView() {
+            camera.position.set(0, 8 * scaleFactor, 20 * scaleFactor);
+            controls.reset();
+            if (cutawayMode) toggleEngineView();
+            if (!showParticles) toggleParticles(); // Reset to show
+            toggleParticles(); // Toggle back
+        }
+
+        // Responsive resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Keyboard shortcuts for demo
+        document.addEventListener('keydown', (event) => {
+            if (event.key === ' ') toggleAnimation();
+            if (event.key === 'c') toggleEngineView();
+            if (event.key === 'p') toggleParticles();
+            if (event.key === 'r') resetView();
+        });
+
+        // Initialize on load
+        init();
+    </script>
+</body>
+</html>
